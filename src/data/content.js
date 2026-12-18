@@ -145,6 +145,9 @@ export const services = [
 
 export const serviceOptions = services.map((s) => s.name)
 
+// Recorded only from the manager dashboard; never offered on the public site or booking form.
+export const GENERAL_CLEANING = 'General Cleaning'
+
 export const tankTypes = [
   'Polytank / overhead tank',
   'Ground tank',
