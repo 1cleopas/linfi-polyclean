@@ -145,6 +145,15 @@ export default function Admin() {
   const [expenses, setExpenses] = useState([])
   const [quotations, setQuotations] = useState([])
   const [view, setView] = useState(viewFromHash)
+  const navRef = useRef(null)
+
+  // On phones the section menu is a swipeable row: keep the open section in view.
+  useEffect(() => {
+    const nav = navRef.current
+    const active = nav?.querySelector('.is-active')
+    if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return
+    nav.scrollTo({ left: active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2, behavior: 'smooth' })
+  }, [view])
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -514,8 +523,27 @@ export default function Admin() {
     <main className="admin-page">
       <div className="admin-shell">
         <aside className="admin-side" aria-label="Dashboard sections">
-          <p className="eyebrow admin-side-title">LINFI POLYCLEAN</p>
-          <nav className="admin-side-nav">
+          <div className="admin-side-brand">
+            <img src="/logo.png" alt="" className="admin-side-logo" />
+            <div className="admin-side-brand-text">
+              <p className="admin-side-name">Linfi Polyclean</p>
+              <p className="admin-side-role">Manager</p>
+            </div>
+            <button
+              type="button"
+              className="admin-side-signout"
+              onClick={() => {
+                setAdminToken('')
+                setTokenReady(false)
+              }}
+            >
+              <LogOut className="icon-sm" aria-hidden="true" />
+              <span>Sign out</span>
+            </button>
+          </div>
+
+          <p className="admin-side-group">Menu</p>
+          <nav className="admin-side-nav" aria-label="Sections" ref={navRef}>
             {VIEWS.map(({ value, label, icon: Icon }) => (
               <button
                 key={value}
@@ -524,31 +552,28 @@ export default function Admin() {
                 aria-current={view === value ? 'page' : undefined}
                 onClick={() => openView(value)}
               >
-                <Icon className="icon-sm" aria-hidden="true" />
-                {label}
+                <span className="admin-side-icon">
+                  <Icon className="icon-sm" aria-hidden="true" />
+                </span>
+                <span className="admin-side-label">{label}</span>
               </button>
             ))}
           </nav>
-          <button
-            type="button"
-            className="admin-side-link admin-side-signout"
-            onClick={() => {
-              setAdminToken('')
-              setTokenReady(false)
-            }}
-          >
-            <LogOut className="icon-sm" aria-hidden="true" />
-            Sign out
-          </button>
-          <label className="admin-side-link" style={{ cursor: 'pointer' }}>
-            <ArchiveRestore className="icon-sm" aria-hidden="true" />
-            Restore from backup
-            <input type="file" accept=".json,application/json" onChange={restoreFromFile} hidden />
-          </label>
-          <button type="button" className="admin-side-link admin-side-danger" onClick={clearAllData}>
-            <Trash2 className="icon-sm" aria-hidden="true" />
-            Clear all data
-          </button>
+
+          <div className="admin-side-tools">
+            <p className="admin-side-group">Data</p>
+            <div className="admin-side-tool-row">
+              <label className="admin-side-tool">
+                <ArchiveRestore className="icon-sm" aria-hidden="true" />
+                <span>Restore backup</span>
+                <input type="file" accept=".json,application/json" onChange={restoreFromFile} hidden />
+              </label>
+              <button type="button" className="admin-side-tool is-danger" onClick={clearAllData}>
+                <Trash2 className="icon-sm" aria-hidden="true" />
+                <span>Clear all data</span>
+              </button>
+            </div>
+          </div>
         </aside>
 
         <div className="admin-main">
