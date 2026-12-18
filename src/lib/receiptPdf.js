@@ -177,12 +177,14 @@ function companyHeader(company, title, number, details) {
   ]
 }
 
-function pageBlob(commands, watermark, qr) {
+// Takes one page's commands, or a list of pages (each a list of commands).
+function pageBlob(pages, watermark, qr) {
+  const pageList = Array.isArray(pages[0]) ? pages : [pages]
   const objects = [
     ascii('<< /Type /Catalog /Pages 2 0 R >>'),
-    ascii('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
     null,
-    streamObject(ascii(commands.join('\n'))),
+    null,
+    streamObject(ascii(pageList[0].join('\n'))),
     ascii('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'),
     ascii('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'),
   ]
@@ -226,9 +228,19 @@ function pageBlob(commands, watermark, qr) {
   }
 
   const xobjectDict = xobjects.length ? ` /XObject << ${xobjects.join(' ')} >>` : ''
-  objects[2] = ascii(
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Group << /Type /Group /S /Transparency /CS /DeviceRGB >> /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >>${xobjectDict}${extGState} >> >>`,
-  )
+  const pageObject = (contents) =>
+    ascii(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Group << /Type /Group /S /Transparency /CS /DeviceRGB >> /Contents ${contents} 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >>${xobjectDict}${extGState} >> >>`,
+    )
+  objects[2] = pageObject(4)
+  const kids = ['3 0 R']
+  for (const extra of pageList.slice(1)) {
+    objects.push(streamObject(ascii(extra.join('\n'))))
+    const contents = objects.length
+    objects.push(pageObject(contents))
+    kids.push(`${objects.length} 0 R`)
+  }
+  objects[1] = ascii(`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`)
 
   return new Blob([pdfBytes(objects)], { type: 'application/pdf' })
 }
@@ -429,8 +441,8 @@ export async function buildInvoicePdf({ number, issued, status, paid, billTo, it
   return pageBlob(commands, watermark, qr)
 }
 
-// A general cleaning quotation on one A4 page, following the LINFI quotation template.
-// Sections that would run off the page are shortened and end with "...".
+// A general cleaning quotation following the LINFI quotation template, with the MoMo payment details.
+// Starts on one A4 page; the scope, terms and payment section continue on a second page if needed.
 export async function buildQuotationPdf({
   number,
   date,
@@ -445,9 +457,13 @@ export async function buildQuotationPdf({
   notIncluded,
   terms,
   notes,
+  payment,
   logoBytes,
+  qrBytes,
 }) {
   const { watermark, commands } = await watermarkCommands(logoBytes)
+  const mark = [...commands]
+  const qr = await paymentQr(payment, qrBytes)
   commands.push(...companyHeader(header, 'QUOTATION', number, [[date, 'F2'], [status.toUpperCase(), 'F1']]))
 
   const floor = 40
@@ -508,60 +524,61 @@ export async function buildQuotationPdf({
   textY -= 24
   commands.push(line('TOTAL', 12, 350, textY), line(total, 14, 470, textY))
 
-  // The remaining sections share what is left of the page; terms are kept, scope gives way first.
-  const termLines = terms.flatMap((term) => wrap(`- ${term}`, 100))
-  const notIncludedLines = notIncluded ? wrap(`Not included: ${notIncluded}`, 100) : []
-  const noteLines = notes ? wrap(notes, 100) : []
-  // Exactly the space the sections after the scope use below.
-  const reserved =
-    10 +
-    (notIncludedLines.length ? notIncludedLines.length * LH + 12 : 0) +
-    16 +
-    termLines.length * LH +
-    (noteLines.length ? 8 + noteLines.length * LH : 0)
+  // The sections below flow onto a second page when the first one is full.
+  const pages = [commands]
+  let page = commands
+  function newPage() {
+    page = [
+      ...mark,
+      line(header.name, 13, 48, 790),
+      line(`QUOTATION ${number} (continued)`, 10, 380, 790, 'F2'),
+      '0.75 w 48 778 m 547 778 l S',
+    ]
+    pages.push(page)
+    textY = 750
+  }
+  // A heading moves to the next page unless its first line fits under it.
+  function heading(text) {
+    if (textY - 16 - LH < floor) newPage()
+    page.push(line(text, 11, 48, textY))
+    textY -= 16
+  }
+  function textLine(text) {
+    if (textY < floor) newPage()
+    page.push(line(text, 10, 48, textY, 'F2'))
+    textY -= LH
+  }
 
   textY -= 26
   const scopeLines = scope.flatMap((task) => wrap(`- ${task}`, 100))
   if (scopeLines.length) {
-    const room = Math.max(0, Math.floor((textY - 16 - floor - reserved) / LH) + 1)
-    const fit = scopeLines.slice(0, room)
-    if (fit.length) {
-      if (fit.length < scopeLines.length) fit[fit.length - 1] = `${clip(fit[fit.length - 1], 96)}...`
-      commands.push(line('SCOPE OF WORK', 11, 48, textY))
-      textY -= 16
-      for (const scopeLine of fit) {
-        commands.push(line(scopeLine, 10, 48, textY, 'F2'))
-        textY -= LH
-      }
-      textY -= 10
-    }
+    heading('SCOPE OF WORK')
+    scopeLines.forEach(textLine)
+    textY -= 10
   }
 
-  for (const notIncludedLine of notIncludedLines) {
-    if (textY < floor) break
-    commands.push(line(notIncludedLine, 10, 48, textY, 'F2'))
-    textY -= LH
-  }
-  if (notIncludedLines.length) textY -= 12
-
-  if (textY - 16 > floor) {
-    commands.push(line('TERMS & CONDITIONS', 11, 48, textY))
-    textY -= 16
-    for (const termLine of termLines) {
-      if (textY < floor) break
-      commands.push(line(termLine, 10, 48, textY, 'F2'))
-      textY -= LH
-    }
+  if (notIncluded) {
+    wrap(`Not included: ${notIncluded}`, 100).forEach(textLine)
+    textY -= 12
   }
 
-  if (noteLines.length && textY - 8 > floor) {
+  heading('TERMS & CONDITIONS')
+  terms.flatMap((term) => wrap(`- ${term}`, 100)).forEach(textLine)
+
+  if (notes) {
     textY -= 8
-    for (const noteLine of noteLines) {
-      if (textY < floor) break
-      commands.push(line(noteLine, 10, 48, textY, 'F2'))
-      textY -= LH
-    }
+    wrap(notes, 100).forEach(textLine)
   }
 
-  return pageBlob(commands, watermark, null)
+  // The payment section is drawn for the bottom of a page (its top rule at y=205); shift it up to follow the text.
+  if (payment) {
+    textY -= 10
+    if (textY - 160 < floor) {
+      newPage()
+      textY = 778 // its top rule then sits on the continuation header's rule
+    }
+    page.push(`q 1 0 0 1 0 ${textY - 205} cm`, ...paymentCommands(payment, { paid: false, reference: number, qr }), 'Q')
+  }
+
+  return pageBlob(pages, watermark, qr)
 }

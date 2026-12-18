@@ -1,4 +1,5 @@
 // General cleaning quotations (houses and offices), following the LINFI quotation template.
+import { payment } from '../data/content'
 
 // The quotation header is separate from the tank-cleaning brand line used on invoices and receipts.
 export const QUOTE_HEADER = {
@@ -156,6 +157,15 @@ export function quotationWhatsAppText(quote) {
   lines.push('', '*TERMS & CONDITIONS*')
   for (const line of termsLines(quote)) lines.push(`- ${line}`)
   if (quote.notes) lines.push('', quote.notes)
+  lines.push(
+    '',
+    '*HOW TO PAY*',
+    payment.terms,
+    `*Merchant ID:* ${payment.merchantId}`,
+    `*Merchant name:* ${payment.merchantName}`,
+    `*Reference:* ${quote.number}`,
+    `Dial *170# > MoMoPay > Merchant ID ${payment.merchantId} > amount and reference > PIN.`,
+  )
   return lines.join('\n')
 }
 

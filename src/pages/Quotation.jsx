@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { company } from '../data/content'
+import { company, payment } from '../data/content'
+import PaymentDetails from '../components/PaymentDetails'
 import { getAdminToken, listAdminQuotations, setAdminToken } from '../lib/api'
 import {
   QUOTE_HEADER,
@@ -56,6 +57,7 @@ export function quotationPdf(quote) {
     notIncluded: quote.notIncluded,
     terms: termsLines(quote).map((term) => term.replace(/GH₵/g, 'GHS ')),
     notes: quote.notes,
+    payment,
   })
 }
 
@@ -123,7 +125,7 @@ export default function Quotation() {
       const filename = `Quotation ${quote.number}.pdf`
       const blob = await quotationPdf(quote)
       const file = new File([blob], filename, { type: 'application/pdf' })
-      const caption = `Quotation ${quote.number} for ${quote.clientName} from ${QUOTE_HEADER.name}: ${quote.cleaningType}, ${formatCedis(quoteTotal(quote))}. Valid for ${Number(quote.validDays) || 7} days.`
+      const caption = `Quotation ${quote.number} for ${quote.clientName} from ${QUOTE_HEADER.name}: ${quote.cleaningType}, ${formatCedis(quoteTotal(quote))}. Valid for ${Number(quote.validDays) || 7} days. Pay by MoMo: dial *170#, MoMoPay, Merchant ID ${payment.merchantId} (${payment.merchantName}), reference ${quote.number}.`
 
       // On phones this opens the share sheet, where WhatsApp sends the PDF itself.
       if (navigator.canShare?.({ files: [file] })) {
@@ -306,6 +308,8 @@ export default function Quotation() {
             {quote.notes && (
               <p className="field-hint" style={{ marginTop: '1.25rem', lineHeight: 1.5, whiteSpace: 'pre-line' }}>{quote.notes}</p>
             )}
+
+            <PaymentDetails reference={quote.number} />
           </div>
         </article>
       </div>
