@@ -319,8 +319,7 @@ function wrap(value, width) {
   return lines
 }
 
-// tankNote: false leaves out the tank wording, for a receipt that covers no tanks (General Cleaning only).
-export async function buildReceiptPdf({ number, date, paid, rows, amount, company, payment, logoBytes, qrBytes, tankNote = true }) {
+export async function buildReceiptPdf({ number, date, paid, rows, amount, company, payment, logoBytes, qrBytes }) {
   const { watermark, commands } = await watermarkCommands(logoBytes)
   const qr = paid ? null : await paymentQr(payment, qrBytes)
   commands.push(...companyHeader(company, 'RECEIPT', number, [[date, 'F2'], [paid ? 'PAID' : 'UNPAID', 'F1']]))
@@ -342,10 +341,8 @@ export async function buildReceiptPdf({ number, date, paid, rows, amount, compan
   commands.push(line('Amount', 12, 48, textY, 'F2'))
   commands.push(line(amount, 18, 220, textY))
   textY -= 40
-  if (tankNote) {
-    commands.push(line('Prices may vary due to location and tank position.', 10, 48, textY, 'F2'))
-    commands.push(line('This receipt covers every tank booked for this customer.', 10, 48, textY - 16, 'F2'))
-  }
+  commands.push(line('Prices may vary due to location and tank position.', 10, 48, textY, 'F2'))
+  commands.push(line('This receipt covers every tank booked for this customer.', 10, 48, textY - 16, 'F2'))
   commands.push(...paymentCommands(payment, { paid, reference: number, qr }))
 
   return pageBlob(commands, watermark, qr)

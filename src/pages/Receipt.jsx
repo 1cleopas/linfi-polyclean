@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { GENERAL_CLEANING, company, payment } from '../data/content'
+import { company, payment } from '../data/content'
 import { nextCleaningDate } from '../lib/weeks'
 import { getAdminToken, listAdminJobs, setAdminToken } from '../lib/api'
 import { buildReceiptPdf } from '../lib/receiptPdf'
@@ -112,16 +112,14 @@ export default function Receipt() {
   const number = receiptNumber(job)
   const paid = jobs.every((item) => item.status === 'paid')
   const amount = combinedAmount(jobs)
-  // A General Cleaning job with no tank size involves no tank, so it gets no tank lines.
-  const tankJobs = jobs.filter((item) => item.tankSize || item.service !== GENERAL_CLEANING)
   const rows = [
     ['Customer', job.fullName],
     ['Phone', job.phone],
     ['Location', job.location],
     ['GPS address', job.gpsAddress],
     ['Service', [...new Set(jobs.map((item) => item.service || 'Polytank cleaning'))].join(', ')],
-    ['Number of tanks', tankJobs.length ? String(tankJobs.length) : ''],
-    ...tankJobs.map((item, index) => [tankJobs.length > 1 ? `Tank ${index + 1}` : 'Tank size', item.tankSize || 'Size not given']),
+    ['Number of tanks', String(jobs.length)],
+    ...jobs.map((item, index) => [jobs.length > 1 ? `Tank ${index + 1}` : 'Tank size', item.tankSize || 'Size not given']),
     ['Next cleaning date', nextCleaningDate(job.week) ? formatDate(nextCleaningDate(job.week)) : ''],
   ].filter(([, value]) => value)
 
@@ -148,10 +146,9 @@ export default function Receipt() {
       amount: formatCedis(amount).replace('GH₵', 'GHS '),
       company,
       payment,
-      tankNote: tankJobs.length > 0,
     })
     const file = new File([blob], filename, { type: 'application/pdf' })
-    const caption = `Receipt ${number} for ${job.fullName}${tankJobs.length > 1 ? ` (${tankJobs.length} tanks)` : ''}`
+    const caption = `Receipt ${number} for ${job.fullName}${jobs.length > 1 ? ` (${jobs.length} tanks)` : ''}`
 
     if (navigator.canShare?.({ files: [file] })) {
       try {
@@ -236,11 +233,9 @@ export default function Receipt() {
 
             <PaymentDetails reference={number} paid={paid} />
 
-            {tankJobs.length > 0 && (
-              <p className="field-hint" style={{ marginTop: '1.5rem', lineHeight: 1.5 }}>
-                Prices may vary due to location and tank position. This receipt covers every tank booked for this customer in the same week.
-              </p>
-            )}
+            <p className="field-hint" style={{ marginTop: '1.5rem', lineHeight: 1.5 }}>
+              Prices may vary due to location and tank position. This receipt covers every tank booked for this customer in the same week.
+            </p>
           </div>
         </article>
       </div>

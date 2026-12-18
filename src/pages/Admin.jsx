@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArchiveRestore, CalendarDays, CircleDollarSign, ClipboardList, Eye, EyeOff, FileText, LogOut, Plus, ReceiptText, Search, Trash2, Users, Wallet } from 'lucide-react'
-import { GENERAL_CLEANING, services, tankSizes, tankTypes } from '../data/content'
+import { services, tankSizes, tankTypes } from '../data/content'
 import { firstCleaningDate, nextCleaningDate, workWeeksForMonths } from '../lib/weeks'
 import { jobWorkDate } from '../lib/commission'
 import {
@@ -31,9 +31,6 @@ const STATUSES = [
   { value: 'paid', label: 'Paid' },
   { value: 'cancelled', label: 'Cancelled' },
 ]
-
-// The admin job form offers every public service plus General Cleaning, which only the manager records.
-const ADMIN_SERVICE_OPTIONS = [...services.map((item) => item.name), GENERAL_CLEANING]
 
 const emptyJob = {
   fullName: '',
@@ -712,9 +709,7 @@ export default function Admin() {
                       <td>{workers.find((worker) => worker.id === job.workerId)?.fullName || '—'}</td>
                       <td>
                         <p style={{ margin: 0 }}>{job.service || 'Polytank cleaning'}</p>
-                        {(job.tankSize || job.service !== GENERAL_CLEANING) && (
-                          <p className="field-hint">{job.tankSize || 'Size not given'}</p>
-                        )}
+                        <p className="field-hint">{job.tankSize || 'Size not given'}</p>
                       </td>
                       <td>
                         <span className="status-pill">{statusLabel(job.status)}</span>
@@ -799,10 +794,10 @@ export default function Admin() {
                   onChange={(e) => (adding ? setDraft({ ...draft, service: e.target.value }) : setSelected({ ...selected, service: e.target.value }))}
                 >
                   <option value="">Select service</option>
-                  <CurrentOption value={adding ? draft.service : selected.service} known={ADMIN_SERVICE_OPTIONS} />
-                  {ADMIN_SERVICE_OPTIONS.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
+                  <CurrentOption value={adding ? draft.service : selected.service} known={services.map((item) => item.name)} />
+                  {services.map((item) => (
+                    <option key={item.id} value={item.name}>
+                      {item.name}
                     </option>
                   ))}
                 </select>
