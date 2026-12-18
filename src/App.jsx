@@ -10,6 +10,7 @@ import Terms from './pages/Terms'
 import Admin from './pages/Admin'
 import Receipt from './pages/Receipt'
 import Invoice from './pages/Invoice'
+import Quotation from './pages/Quotation'
 import NotFound from './pages/NotFound'
 
 export default function App() {
@@ -19,6 +20,7 @@ export default function App() {
         <Route path="/admin" element={<Admin />} />
         <Route path="/admin/receipt/:id" element={<Receipt />} />
         <Route path="/admin/invoice/:id" element={<Invoice />} />
+        <Route path="/admin/quotation/:id" element={<Quotation />} />
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
           <Route path="/services" element={<Services />} />

@@ -129,6 +129,22 @@ export function deleteAdminExpense(id) {
   return request(`/api/admin/expenses/${id}`, { method: 'DELETE', auth: true })
 }
 
+export function listAdminQuotations() {
+  return request('/api/admin/quotations', { auth: true })
+}
+
+export function createAdminQuotation(payload) {
+  return request('/api/admin/quotations', { method: 'POST', auth: true, body: payload })
+}
+
+export function updateAdminQuotation(id, payload) {
+  return request(`/api/admin/quotations/${id}`, { method: 'PATCH', auth: true, body: payload })
+}
+
+export function deleteAdminQuotation(id) {
+  return request(`/api/admin/quotations/${id}`, { method: 'DELETE', auth: true })
+}
+
 export function restoreAdminData(backup) {
   return request('/api/admin/restore', { method: 'POST', auth: true, body: { confirm: 'RESTORE', backup } })
 }

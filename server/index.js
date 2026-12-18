@@ -9,6 +9,7 @@ import { initStorage, readList, writeList } from './db.js'
 import { createWorker, deleteWorker, listWorkers, updateWorker, workersFilePath } from './workers.js'
 import { createInvoice, deleteInvoice, invoicesFilePath, listInvoices, updateInvoice } from './invoices.js'
 import { createExpense, deleteExpense, expensesFilePath, listExpenses, updateExpense } from './expenses.js'
+import { createQuotation, deleteQuotation, listQuotations, quotationsFilePath, updateQuotation } from './quotations.js'
 import { notificationStatus, notifyNewBooking } from './notify.js'
 import { clearLoginFailures, loginBlocked, recordLoginFailure } from './loginGuard.js'
 
@@ -242,6 +243,7 @@ app.get('/api/backup', (req, res) => {
     workers: readList('workers'),
     invoices: readList('invoices'),
     expenses: readList('expenses'),
+    quotations: readList('quotations'),
   })
 })
 
@@ -497,7 +499,43 @@ app.delete('/api/admin/expenses/:id', requireAdmin, async (req, res) => {
   res.status(204).end()
 })
 
-// Wipes every job, worker, invoice and expense. The dashboard asks the manager to type CLEAR first.
+app.get('/api/admin/quotations', requireAdmin, (_req, res) => {
+  res.json({ quotations: listQuotations() })
+})
+
+app.post('/api/admin/quotations', requireAdmin, async (req, res) => {
+  try {
+    const quotation = await createQuotation(req.body || {})
+    res.status(201).json({ quotation })
+  } catch (error) {
+    if (error.code !== 'INVALID') throw error
+    res.status(400).json({ error: error.message })
+  }
+})
+
+app.patch('/api/admin/quotations/:id', requireAdmin, async (req, res) => {
+  try {
+    const quotation = await updateQuotation(req.params.id, req.body || {})
+    if (!quotation) {
+      res.status(404).json({ error: 'Quotation not found.' })
+      return
+    }
+    res.json({ quotation })
+  } catch (error) {
+    if (error.code !== 'INVALID') throw error
+    res.status(400).json({ error: error.message })
+  }
+})
+
+app.delete('/api/admin/quotations/:id', requireAdmin, async (req, res) => {
+  if (!(await deleteQuotation(req.params.id))) {
+    res.status(404).json({ error: 'Quotation not found.' })
+    return
+  }
+  res.status(204).end()
+})
+
+// Wipes every job, worker, invoice, expense and quotation. The dashboard asks the manager to type CLEAR first.
 app.delete('/api/admin/data', requireAdmin, async (req, res) => {
   if (req.body?.confirm !== 'CLEAR') {
     res.status(400).json({ error: 'Type CLEAR to confirm.' })
@@ -507,11 +545,14 @@ app.delete('/api/admin/data', requireAdmin, async (req, res) => {
   await writeList('workers', [])
   await writeList('invoices', [])
   await writeList('expenses', [])
+  await writeList('quotations', [])
   res.status(204).end()
 })
 
 // Puts back a backup file made by the Google Drive backup (or GET /api/backup). Replaces everything.
 const RESTORE_LISTS = ['jobs', 'workers', 'invoices', 'expenses']
+// Lists added later. Backups made before they existed don't have them, so a missing one is left as it is.
+const OPTIONAL_RESTORE_LISTS = ['quotations']
 
 function isRecord(item) {
   return Boolean(item) && typeof item === 'object' && !Array.isArray(item) && typeof item.id === 'string' && item.id.length > 0
@@ -527,7 +568,8 @@ app.post('/api/admin/restore', requireAdmin, async (req, res) => {
     res.status(400).json({ error: 'Choose a backup file first.' })
     return
   }
-  for (const name of RESTORE_LISTS) {
+  const present = [...RESTORE_LISTS, ...OPTIONAL_RESTORE_LISTS.filter((name) => backup[name] !== undefined)]
+  for (const name of present) {
     const list = backup[name]
     if (!Array.isArray(list) || !list.every(isRecord)) {
       res.status(400).json({ error: `This is not a LINFI backup file (the ${name} list is missing or damaged).` })
@@ -538,8 +580,8 @@ app.post('/api/admin/restore', requireAdmin, async (req, res) => {
       return
     }
   }
-  for (const name of RESTORE_LISTS) await writeList(name, backup[name])
-  const counts = Object.fromEntries(RESTORE_LISTS.map((name) => [name, backup[name].length]))
+  for (const name of present) await writeList(name, backup[name])
+  const counts = Object.fromEntries(present.map((name) => [name, backup[name].length]))
   console.log(`Restored backup from ${String(backup.createdAt || 'unknown date')}:`, counts)
   res.json({ restored: counts })
 })
@@ -575,5 +617,6 @@ app.listen(port, '0.0.0.0', () => {
   console.log(`Worker file: ${workersFilePath()}`)
   console.log(`Invoice file: ${invoicesFilePath()}`)
   console.log(`Expense file: ${expensesFilePath()}`)
+  console.log(`Quotation file: ${quotationsFilePath()}`)
   console.log(`Booking notifications: ${notificationStatus()}`)
 })

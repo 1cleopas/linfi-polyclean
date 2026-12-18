@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArchiveRestore, CalendarDays, CircleDollarSign, ClipboardList, Eye, EyeOff, FileText, LogOut, Plus, ReceiptText, Search, Trash2, Users, Wallet } from 'lucide-react'
+import { ArchiveRestore, CalendarDays, CircleDollarSign, ClipboardCheck, ClipboardList, Eye, EyeOff, FileText, LogOut, Plus, ReceiptText, Search, Trash2, Users, Wallet } from 'lucide-react'
 import { services, tankSizes, tankTypes } from '../data/content'
 import { firstCleaningDate, nextCleaningDate, workWeeksForMonths } from '../lib/weeks'
 import { jobWorkDate } from '../lib/commission'
@@ -12,6 +12,7 @@ import {
   listAdminExpenses,
   listAdminInvoices,
   listAdminJobs,
+  listAdminQuotations,
   listAdminWorkers,
   restoreAdminData,
   setAdminToken,
@@ -20,6 +21,7 @@ import {
 } from '../lib/api'
 import AdminExpenses from '../components/AdminExpenses'
 import AdminInvoices from '../components/AdminInvoices'
+import AdminQuotations from '../components/AdminQuotations'
 import AdminSalaries from '../components/AdminSalaries'
 import Button from '../components/Button'
 
@@ -122,6 +124,7 @@ function priceForSize(size) {
 const VIEWS = [
   { value: 'jobs', label: 'Jobs & bookings', icon: ClipboardList },
   { value: 'invoices', label: 'Invoices', icon: FileText },
+  { value: 'quotations', label: 'General cleaning', icon: ClipboardCheck },
   { value: 'salaries', label: 'Salaries', icon: Users },
   { value: 'expenses', label: 'Expenses', icon: Wallet },
 ]
@@ -140,6 +143,7 @@ export default function Admin() {
   const [workers, setWorkers] = useState([])
   const [invoices, setInvoices] = useState([])
   const [expenses, setExpenses] = useState([])
+  const [quotations, setQuotations] = useState([])
   const [view, setView] = useState(viewFromHash)
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
@@ -212,17 +216,19 @@ export default function Admin() {
   async function refresh() {
     const seq = ++requestSeq.current
     try {
-      const [jobData, workerData, invoiceData, expenseData] = await Promise.all([
+      const [jobData, workerData, invoiceData, expenseData, quotationData] = await Promise.all([
         listAdminJobs(),
         listAdminWorkers(),
         listAdminInvoices(),
         listAdminExpenses(),
+        listAdminQuotations(),
       ])
       if (seq !== requestSeq.current) return
       setJobs(jobData.jobs || [])
       setWorkers(workerData.workers || [])
       setInvoices(invoiceData.invoices || [])
       setExpenses(expenseData.expenses || [])
+      setQuotations(quotationData.quotations || [])
       setLoadError('')
     } catch (err) {
       if (seq !== requestSeq.current) return
@@ -385,7 +391,7 @@ export default function Admin() {
 
   async function clearAllData() {
     const typed = window.prompt(
-      'This deletes every job, worker, invoice and expense, and cannot be undone. Type CLEAR to continue.',
+      'This deletes every job, worker, invoice, expense and quotation, and cannot be undone. Type CLEAR to continue.',
     )
     if (typed === null) return
     if (typed.trim().toUpperCase() !== 'CLEAR') {
@@ -399,9 +405,10 @@ export default function Admin() {
       setWorkers([])
       setInvoices([])
       setExpenses([])
+      setQuotations([])
       setSelected(null)
       refresh().catch(() => {})
-      window.alert('All jobs, workers, invoices and expenses were deleted.')
+      window.alert('All jobs, workers, invoices, expenses and quotations were deleted.')
     } catch (err) {
       if (err.status === 401) handleUnauthorized()
       window.alert(err.message)
@@ -432,7 +439,8 @@ export default function Admin() {
       : 'an unknown date'
     const typed = window.prompt(
       `This backup was made on ${when} and has ${backup.jobs.length} jobs, ${backup.workers.length} workers, ` +
-        `${backup.invoices.length} invoices and ${backup.expenses.length} expenses.\n\n` +
+        `${backup.invoices.length} invoices, ${backup.expenses.length} expenses` +
+        (Array.isArray(backup.quotations) ? ` and ${backup.quotations.length} quotations.\n\n` : '.\n\nThis backup was made before quotations were added, so the quotations in the dashboard now are kept.\n\n') +
         'Restoring replaces everything in the dashboard now with this backup. Anything added after the backup was made will be removed.\n\n' +
         'Type RESTORE to continue.',
     )
@@ -448,7 +456,10 @@ export default function Admin() {
       setSelected(null)
       await refresh().catch(() => {})
       const r = data.restored
-      window.alert(`Backup restored: ${r.jobs} jobs, ${r.workers} workers, ${r.invoices} invoices and ${r.expenses} expenses.`)
+      window.alert(
+        `Backup restored: ${r.jobs} jobs, ${r.workers} workers, ${r.invoices} invoices, ${r.expenses} expenses` +
+          (r.quotations != null ? ` and ${r.quotations} quotations.` : '. Quotations were kept as they were.'),
+      )
     } catch (err) {
       if (err.status === 401) handleUnauthorized()
       window.alert(`Nothing was changed. ${err.message}`)
@@ -564,6 +575,10 @@ export default function Admin() {
             onInvoicesUpdated={refresh}
             onUnauthorized={handleUnauthorized}
           />
+        )}
+
+        {view === 'quotations' && (
+          <AdminQuotations quotations={quotations} onQuotationsUpdated={refresh} onUnauthorized={handleUnauthorized} />
         )}
 
         {view === 'salaries' && (
