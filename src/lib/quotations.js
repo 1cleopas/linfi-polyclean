@@ -2,7 +2,7 @@
 
 // The quotation header is separate from the tank-cleaning brand line used on invoices and receipts.
 export const QUOTE_HEADER = {
-  name: 'LINFI POLYCLEAN SERVICES',
+  name: 'LINFI POLYCLEAN ENTERPRISE',
   tagline: 'Professional Cleaning Services',
   phones: '0599842689 / 0241915966',
 }
