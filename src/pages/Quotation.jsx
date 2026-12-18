@@ -15,13 +15,56 @@ import {
   termsLines,
   whatsappDigits,
 } from '../lib/quotations'
+import { buildQuotationPdf } from '../lib/receiptPdf'
 import Button from '../components/Button'
+
+function pdfCedis(amount) {
+  return formatCedis(amount).replace('GH₵', 'GHS ')
+}
+
+export function quotationPdf(quote) {
+  const discount = Number(quote.discount) || 0
+  return buildQuotationPdf({
+    number: quote.number,
+    date: formatQuoteDate(quote.date),
+    status: quoteStatusLabel(quote.status),
+    header: {
+      name: QUOTE_HEADER.name,
+      tagline: QUOTE_HEADER.tagline,
+      phone: `Tel: ${QUOTE_HEADER.phones}`,
+      email: company.email,
+      serviceArea: company.serviceArea,
+    },
+    client: {
+      name: quote.clientName,
+      details: [
+        ['Phone', quote.phone],
+        ['Location', quote.location],
+        ['Type of cleaning', quote.cleaningType],
+      ],
+    },
+    items: pricedItems(quote).map((item) => ({
+      label: item.label || 'Other',
+      quantity: item.counted ? String(item.quantity) : '-',
+      unitPrice: pdfCedis(item.unitPrice),
+      amount: pdfCedis(itemTotal(item)),
+    })),
+    subtotal: pdfCedis(quoteSubtotal(quote)),
+    discount: discount ? pdfCedis(discount) : '',
+    total: pdfCedis(quoteTotal(quote)),
+    scope: quote.scope || [],
+    notIncluded: quote.notIncluded,
+    terms: termsLines(quote).map((term) => term.replace(/GH₵/g, 'GHS ')),
+    notes: quote.notes,
+  })
+}
 
 export default function Quotation() {
   const { id } = useParams()
   const [quote, setQuote] = useState(null)
   const [error, setError] = useState('')
   const [shareNote, setShareNote] = useState('')
+  const [sending, setSending] = useState(false)
 
   useEffect(() => {
     const meta = document.querySelector('meta[name="robots"]')
@@ -73,12 +116,44 @@ export default function Quotation() {
   const digits = whatsappDigits(quote.phone)
   const items = pricedItems(quote)
 
-  function sendWhatsApp() {
+  async function sendPdf() {
     setShareNote('')
-    const text = encodeURIComponent(quotationWhatsAppText(quote))
-    // Without the client's number, WhatsApp opens and asks who to send it to.
-    window.open(digits ? `https://wa.me/${digits}?text=${text}` : `https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer')
-    if (!digits) setShareNote('Add the client’s phone number to the quotation to open their chat directly.')
+    setSending(true)
+    try {
+      const filename = `Quotation ${quote.number}.pdf`
+      const blob = await quotationPdf(quote)
+      const file = new File([blob], filename, { type: 'application/pdf' })
+      const caption = `Quotation ${quote.number} for ${quote.clientName} from ${QUOTE_HEADER.name}: ${quote.cleaningType}, ${formatCedis(quoteTotal(quote))}. Valid for ${Number(quote.validDays) || 7} days.`
+
+      // On phones this opens the share sheet, where WhatsApp sends the PDF itself.
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: filename, text: caption })
+          return
+        } catch (err) {
+          if (err?.name === 'AbortError') return
+        }
+      }
+
+      // Computers cannot attach files to WhatsApp from a web page: save the PDF and open the chat.
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+
+      if (digits) {
+        window.open(`https://wa.me/${digits}?text=${encodeURIComponent(caption)}`, '_blank', 'noopener,noreferrer')
+        setShareNote(`${filename} is in your Downloads. In the WhatsApp chat that opened, tap the paperclip, choose Document, and select that file.`)
+      } else {
+        setShareNote(`${filename} is in your Downloads. Add the client’s phone number to the quotation to open their WhatsApp chat directly.`)
+      }
+    } catch {
+      setShareNote('The PDF could not be created. Try again, or use Print or save PDF.')
+    } finally {
+      setSending(false)
+    }
   }
 
   async function copyText() {
@@ -87,7 +162,7 @@ export default function Quotation() {
       await navigator.clipboard.writeText(quotationWhatsAppText(quote))
       setShareNote('Quotation copied. Paste it into WhatsApp or a text message.')
     } catch {
-      setShareNote('Could not copy on this device. Use Send on WhatsApp instead.')
+      setShareNote('Could not copy on this device. Use Send PDF on WhatsApp instead.')
     }
   }
 
@@ -95,11 +170,11 @@ export default function Quotation() {
     <main className="receipt-page">
       <div className="wrap" style={{ maxWidth: '46rem' }}>
         <div className="receipt-actions">
-          <Button variant="whatsapp" onClick={sendWhatsApp}>
-            Send on WhatsApp
+          <Button variant="whatsapp" onClick={sendPdf} disabled={sending}>
+            {sending ? 'Preparing PDF…' : 'Send PDF on WhatsApp'}
           </Button>
           <Button type="button" variant="outline" onClick={copyText}>
-            Copy for WhatsApp
+            Copy as text
           </Button>
           <Button type="button" variant="outline" onClick={() => window.print()}>
             Print or save PDF

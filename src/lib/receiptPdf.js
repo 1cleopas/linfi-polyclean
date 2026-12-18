@@ -428,3 +428,140 @@ export async function buildInvoicePdf({ number, issued, status, paid, billTo, it
 
   return pageBlob(commands, watermark, qr)
 }
+
+// A general cleaning quotation on one A4 page, following the LINFI quotation template.
+// Sections that would run off the page are shortened and end with "...".
+export async function buildQuotationPdf({
+  number,
+  date,
+  status,
+  header,
+  client,
+  items,
+  subtotal,
+  discount,
+  total,
+  scope,
+  notIncluded,
+  terms,
+  notes,
+  logoBytes,
+}) {
+  const { watermark, commands } = await watermarkCommands(logoBytes)
+  commands.push(...companyHeader(header, 'QUOTATION', number, [[date, 'F2'], [status.toUpperCase(), 'F1']]))
+
+  const floor = 40
+  const LH = 13
+  let textY = 662
+
+  commands.push(line('PREPARED FOR', 10, 48, textY, 'F2'))
+  textY -= 18
+  commands.push(line(clip(client.name, 60), 13, 48, textY))
+  for (const [label, value] of client.details.filter(([, value]) => value)) {
+    textY -= 15
+    commands.push(line(`${label}:`, 10, 48, textY, 'F2'), line(clip(value, 70), 11, 150, textY))
+  }
+
+  textY -= 24
+  commands.push(line('PRICE BREAKDOWN', 11, 48, textY))
+  textY -= 18
+  commands.push(
+    line('Item', 10, 48, textY, 'F2'),
+    line('Number', 10, 330, textY, 'F2'),
+    line('Price', 10, 395, textY, 'F2'),
+    line('Amount', 10, 480, textY, 'F2'),
+  )
+  textY -= 8
+  commands.push(`0.5 w 48 ${textY} m 547 ${textY} l S`)
+
+  // Room for the totals plus at least the start of the scope and the terms.
+  const tableFloor = 300
+  const shown = []
+  for (const item of items) {
+    if (textY - 18 < tableFloor) break
+    shown.push(item)
+    textY -= 18
+    commands.push(
+      line(clip(item.label, 44), 11, 48, textY),
+      line(item.quantity, 11, 330, textY, 'F2'),
+      line(item.unitPrice, 11, 395, textY, 'F2'),
+      line(item.amount, 11, 480, textY),
+    )
+  }
+  if (items.length > shown.length) {
+    textY -= 18
+    commands.push(line(`+ ${items.length - shown.length} more item(s) - the total below includes them`, 10, 48, textY, 'F2'))
+  }
+  if (!items.length) {
+    textY -= 20
+    commands.push(line('No prices added yet.', 11, 48, textY, 'F2'))
+  }
+
+  textY -= 14
+  commands.push(`0.75 w 48 ${textY} m 547 ${textY} l S`)
+  textY -= 20
+  commands.push(line('Subtotal', 11, 350, textY, 'F2'), line(subtotal, 11, 480, textY))
+  if (discount) {
+    textY -= 18
+    commands.push(line('Discount', 11, 350, textY, 'F2'), line(`- ${discount}`, 11, 480, textY))
+  }
+  textY -= 24
+  commands.push(line('TOTAL', 12, 350, textY), line(total, 14, 470, textY))
+
+  // The remaining sections share what is left of the page; terms are kept, scope gives way first.
+  const termLines = terms.flatMap((term) => wrap(`- ${term}`, 100))
+  const notIncludedLines = notIncluded ? wrap(`Not included: ${notIncluded}`, 100) : []
+  const noteLines = notes ? wrap(notes, 100) : []
+  // Exactly the space the sections after the scope use below.
+  const reserved =
+    10 +
+    (notIncludedLines.length ? notIncludedLines.length * LH + 12 : 0) +
+    16 +
+    termLines.length * LH +
+    (noteLines.length ? 8 + noteLines.length * LH : 0)
+
+  textY -= 26
+  const scopeLines = scope.flatMap((task) => wrap(`- ${task}`, 100))
+  if (scopeLines.length) {
+    const room = Math.max(0, Math.floor((textY - 16 - floor - reserved) / LH) + 1)
+    const fit = scopeLines.slice(0, room)
+    if (fit.length) {
+      if (fit.length < scopeLines.length) fit[fit.length - 1] = `${clip(fit[fit.length - 1], 96)}...`
+      commands.push(line('SCOPE OF WORK', 11, 48, textY))
+      textY -= 16
+      for (const scopeLine of fit) {
+        commands.push(line(scopeLine, 10, 48, textY, 'F2'))
+        textY -= LH
+      }
+      textY -= 10
+    }
+  }
+
+  for (const notIncludedLine of notIncludedLines) {
+    if (textY < floor) break
+    commands.push(line(notIncludedLine, 10, 48, textY, 'F2'))
+    textY -= LH
+  }
+  if (notIncludedLines.length) textY -= 12
+
+  if (textY - 16 > floor) {
+    commands.push(line('TERMS & CONDITIONS', 11, 48, textY))
+    textY -= 16
+    for (const termLine of termLines) {
+      if (textY < floor) break
+      commands.push(line(termLine, 10, 48, textY, 'F2'))
+      textY -= LH
+    }
+  }
+
+  if (noteLines.length && textY - 8 > floor) {
+    textY -= 8
+    for (const noteLine of noteLines) {
+      if (textY < floor) break
+      commands.push(line(noteLine, 10, 48, textY, 'F2'))
+      textY -= LH
+    }
+  }
+
+  return pageBlob(commands, watermark, null)
+}

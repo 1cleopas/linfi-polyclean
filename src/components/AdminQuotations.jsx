@@ -80,7 +80,7 @@ export default function AdminQuotations({ quotations = [], onQuotationsUpdated, 
       await onQuotationsUpdated?.()
       // Stay open so the quotation can be sent to the client straight away.
       openExisting(data.quotation)
-      setNote(`${data.quotation.number} saved. Open it to print, save as PDF or send on WhatsApp.`)
+      setNote(`${data.quotation.number} saved. Open it to send the PDF on WhatsApp, or to print it.`)
     } catch (err) {
       if (err.status === 401) onUnauthorized?.()
       setError(err.message)
@@ -93,9 +93,9 @@ export default function AdminQuotations({ quotations = [], onQuotationsUpdated, 
     setNote('')
     try {
       await navigator.clipboard.writeText(quotationWhatsAppText(toPayload(form)))
-      setNote('Quotation copied. Paste it into WhatsApp.')
+      setNote('Quotation copied as text. Paste it into WhatsApp.')
     } catch {
-      setNote('Could not copy here. Open the quotation and use Copy for WhatsApp there.')
+      setNote('Could not copy here. Open the quotation and use Copy as text there.')
     }
   }
 
@@ -472,7 +472,7 @@ export default function AdminQuotations({ quotations = [], onQuotationsUpdated, 
               )}
               {form.id && (
                 <Button type="button" variant="outline" onClick={copyText}>
-                  Copy for WhatsApp
+                  Copy as text
                 </Button>
               )}
               {form.id && (
